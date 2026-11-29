@@ -4,11 +4,23 @@
 // ==========================================================================
 
 let allProcesses = [];
+let allThreats = [];
+let currentThreatSeverity = "ALL";
+let selectedThreatId = null;
 let wsLiveConnection = null;
 let currentKernelFilter = "ALL";
 let kernelEventsCache = [];
 let eventSourceTelemetry = null;
 let lastKnownValues = {};
+
+function announceLive(message) {
+    const region = document.getElementById("workstationLiveRegion");
+    if (!region) return;
+    region.textContent = "";
+    requestAnimationFrame(() => {
+        region.textContent = message;
+    });
+}
 
 document.addEventListener("DOMContentLoaded", () => {
     // Reloj TTY en tiempo real
@@ -57,13 +69,18 @@ function updateSlotValue(elementId, newValue) {
     }
 }
 
-// --- NAVEGACIÓN POR PESTAÑAS (TRANSICIONES SUAVES) ---
+// --- NAVEGACIÓN POR PESTAÑAS (TRANSICIONES SUAVES + SYNC ARIA & MOBILE DOCK) ---
 function switchTab(tabId) {
-    document.querySelectorAll(".nav-tab-btn").forEach(btn => btn.classList.remove("active"));
+    document.querySelectorAll(".nav-tab-btn").forEach(btn => {
+        const isActive = btn.dataset.tab === tabId || btn.getAttribute("onclick")?.includes(`'${tabId}'`);
+        btn.classList.toggle("active", isActive);
+        btn.setAttribute("aria-selected", isActive ? "true" : "false");
+    });
+    document.querySelectorAll(".station-dock-btn").forEach(btn => {
+        const isActive = btn.dataset.tab === tabId;
+        btn.classList.toggle("active", isActive);
+    });
     document.querySelectorAll(".station-tab-content").forEach(content => content.classList.remove("active"));
-
-    const btn = Array.from(document.querySelectorAll(".nav-tab-btn")).find(b => b.getAttribute("onclick")?.includes(tabId));
-    if (btn) btn.classList.add("active");
 
     const tab = document.getElementById(`tab-${tabId}`);
     if (tab) tab.classList.add("active");
@@ -261,14 +278,16 @@ function renderKernelEvents() {
         const subClass = e.subsystem === 'PROCESS' ? 'txt-cyan' : (e.subsystem === 'NETWORK' ? 'txt-green' : (e.subsystem === 'MEMORY' ? 'txt-purple' : 'txt-amber'));
         const sevClass = (e.severity === 'CRITICAL' || e.severity === 'HIGH') ? 'txt-rose' : 'txt-dim';
         const argStr = Object.entries(e.args || {}).map(([k, v]) => `${k}=${v}`).join(" ");
+        const tsParts = String(e.timestamp || "").split(' ');
+        const tsDisplay = escapeHtml(tsParts[1] || tsParts[0] || "--:--:--");
 
         return `<div class="log-row">
-            <span class="txt-dim">[${e.timestamp.split(' ')[1]}]</span>
-            <span class="${subClass}">[${e.subsystem}:${e.syscall}]</span>
-            <strong>PID:${e.pid}</strong> (${e.comm})
-            <span class="txt-purple">${e.latency_us}μs</span>
-            <span class="${sevClass}">[${e.severity}]</span>
-            <span class="txt-dim">${argStr}</span>
+            <span class="txt-dim">[${tsDisplay}]</span>
+            <span class="${subClass}">[${escapeHtml(e.subsystem)}:${escapeHtml(e.syscall)}]</span>
+            <strong>PID:${escapeHtml(String(e.pid))}</strong> (${escapeHtml(e.comm)})
+            <span class="txt-purple">${escapeHtml(String(e.latency_us))}μs</span>
+            <span class="${sevClass}">[${escapeHtml(e.severity)}]</span>
+            <span class="txt-dim">${escapeHtml(argStr)}</span>
         </div>`;
     }).join("");
 
@@ -300,62 +319,203 @@ function updateLiveTicker(ev) {
     const ticker = document.getElementById("tickerContent");
     if (!ticker) return;
     ticker.innerHTML = `<span class="ticker-item">
-        <span class="ticker-sub">[${ev.subsystem || 'SYS'}]</span>
-        <strong>${ev.syscall || 'sys_call'}</strong> (${ev.comm || 'proc'}) ·
-        PID: ${ev.pid} · Latencia: <span style="color:var(--phosphor-purple);font-weight:700;">${ev.latency_us}μs</span> ·
-        MITRE: ${ev.mitre?.tactic || 'General'}
+        <span class="ticker-sub">[${escapeHtml(ev.subsystem || 'SYS')}]</span>
+        <strong>${escapeHtml(ev.syscall || 'sys_call')}</strong> (${escapeHtml(ev.comm || 'proc')}) ·
+        PID: ${escapeHtml(String(ev.pid ?? '-'))} · Latencia: <span style="color:var(--phosphor-purple);font-weight:700;">${escapeHtml(String(ev.latency_us ?? 0))}μs</span> ·
+        MITRE: ${escapeHtml(ev.mitre?.tactic || 'General')}
     </span>`;
 }
 
-// --- AMENAZAS & HISTORIAL (Pestaña 1) ---
+// --- AMENAZAS, TRIAGE POR SEVERIDAD & INSPECTOR FORENSE DE IOCs (Pestaña 1) ---
 async function fetchThreats() {
     try {
         const res = await fetch("/api/threats");
         const data = await res.json();
-        const tbody = document.getElementById("threatsTableBody");
-        if (!tbody) return;
-
-        if (!data.threats || data.threats.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="8" class="loading-cell">No se han registrado anomalías en esta sesión. El sistema está limpio.</td></tr>`;
-            return;
-        }
-
-        tbody.innerHTML = data.threats.map(t => {
-            const sev = t.severity;
-            const sevClass = (sev === 'HIGH' || sev === 'CRITICAL') ? 'badge-danger' : (sev === 'MEDIUM' ? 'badge-warning' : 'badge-info');
-            const mitBadge = t.auto_mitigated
-                ? '<span class="status-badge badge-success">MITIGADO</span>'
-                : '<span class="status-badge badge-warning">ALERTA</span>';
-
-            const mitre = t.mitre || {};
-            const mitreBadge = `<span class="status-badge badge-purple" title="${mitre.name || ''}">${mitre.id || 'T1000'}</span>`;
-
-            const targetIP = t.details?.ip || '';
-            const targetPID = t.details?.pid || 0;
-
-            let actionBtn = '-';
-            if (targetIP) {
-                actionBtn = `<button class="btn btn-sm btn-retro-danger" onclick="blockIP('${targetIP}')">Bloquear IP</button>`;
-            } else if (targetPID) {
-                actionBtn = `<button class="btn btn-sm btn-retro-danger" onclick="killPID(${targetPID})">Finalizar PID</button>`;
-            }
-
-            const detailStr = Object.entries(t.details || {}).map(([k,v]) => `${k}: ${v}`).join(' • ');
-
-            return `<tr>
-                <td>${t.timestamp}</td>
-                <td><strong>${t.type}</strong></td>
-                <td><span class="status-badge ${sevClass}">${sev}</span></td>
-                <td style="font-weight:700; color:var(--phosphor-rose); font-family:var(--font-mono);">${t.score}/100</td>
-                <td>${mitreBadge}</td>
-                <td style="max-width:240px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${detailStr}">${detailStr}</td>
-                <td>${mitBadge}</td>
-                <td>${actionBtn}</td>
-            </tr>`;
-        }).join("");
+        allThreats = Array.isArray(data.threats) ? data.threats : [];
+        updateSeverityCounts(allThreats);
+        renderThreats();
     } catch (err) {
         console.error("Error al obtener amenazas:", err);
     }
+}
+
+function updateSeverityCounts(threats) {
+    const counts = { ALL: threats.length, CRITICAL: 0, HIGH: 0, MEDIUM: 0, LOW: 0 };
+    threats.forEach(t => {
+        const sev = String(t.severity || "").toUpperCase();
+        if (counts[sev] !== undefined) counts[sev]++;
+    });
+    Object.entries(counts).forEach(([sev, count]) => {
+        const el = document.getElementById(`sevCount${sev}`);
+        if (el) el.textContent = String(count);
+    });
+}
+
+function filterThreatSeverity(severity) {
+    currentThreatSeverity = severity;
+    document.querySelectorAll(".severity-pill").forEach(pill => {
+        const active = pill.dataset.severity === severity;
+        pill.classList.toggle("active", active);
+        pill.setAttribute("aria-pressed", active ? "true" : "false");
+    });
+    renderThreats();
+    const visibleCount = getFilteredThreats().length;
+    announceLive(`Filtro de severidad ${severity}: ${visibleCount} amenazas visibles.`);
+}
+
+function getFilteredThreats() {
+    if (currentThreatSeverity === "ALL") return allThreats;
+    return allThreats.filter(t => String(t.severity || "").toUpperCase() === currentThreatSeverity);
+}
+
+function renderThreats() {
+    const tbody = document.getElementById("threatsTableBody");
+    if (!tbody) return;
+
+    const threats = getFilteredThreats();
+    if (!threats.length) {
+        const msg = currentThreatSeverity === "ALL"
+            ? "No se han registrado anomalías en esta sesión. El sistema está limpio."
+            : `No hay amenazas con severidad ${escapeHtml(currentThreatSeverity)} en el registro actual.`;
+        tbody.innerHTML = `<tr><td colspan="8" class="loading-cell">${msg}</td></tr>`;
+        return;
+    }
+
+    tbody.innerHTML = threats.map(t => {
+        const sev = String(t.severity || "INFO").toUpperCase();
+        const sevClass = (sev === 'HIGH' || sev === 'CRITICAL') ? 'badge-danger' : (sev === 'MEDIUM' ? 'badge-warning' : 'badge-info');
+        const mitBadge = t.auto_mitigated
+            ? '<span class="status-badge badge-success">MITIGADO</span>'
+            : '<span class="status-badge badge-warning">ALERTA</span>';
+
+        const mitre = t.mitre || {};
+        const mitreBadge = `<span class="status-badge badge-purple" title="${escapeHtml(mitre.name || '')}">${escapeHtml(mitre.id || 'T1000')}</span>`;
+
+        const targetIP = t.details?.ip || '';
+        const targetPID = Number(t.details?.pid) || 0;
+        const safeId = escapeHtml(t.id || '');
+
+        let defenseBtn = '';
+        if (targetIP) {
+            defenseBtn = `<button type="button" class="btn btn-sm btn-retro-danger" onclick="event.stopPropagation(); blockIP('${escapeHtml(targetIP)}')">Bloquear IP</button>`;
+        } else if (targetPID > 0) {
+            defenseBtn = `<button type="button" class="btn btn-sm btn-retro-danger" onclick="event.stopPropagation(); killPID(${targetPID})">Finalizar PID</button>`;
+        }
+
+        const detailStr = Object.entries(t.details || {}).map(([k, v]) => `${k}: ${v}`).join(' • ');
+        const isSelected = selectedThreatId === t.id;
+
+        return `<tr class="threat-row${isSelected ? ' selected-row' : ''}" onclick="inspectThreat('${safeId}')">
+            <td>${escapeHtml(t.timestamp || '')}</td>
+            <td><strong>${escapeHtml(t.type || '')}</strong></td>
+            <td><span class="status-badge ${sevClass}">${escapeHtml(sev)}</span></td>
+            <td style="font-weight:700; color:var(--phosphor-rose); font-family:var(--font-mono);">${escapeHtml(String(t.score ?? 0))}/100</td>
+            <td>${mitreBadge}</td>
+            <td style="max-width:240px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${escapeHtml(detailStr)}">${escapeHtml(detailStr)}</td>
+            <td>${mitBadge}</td>
+            <td>
+                <div class="threat-actions-cell">
+                    <button type="button" class="btn btn-sm btn-retro-secondary" onclick="event.stopPropagation(); inspectThreat('${safeId}')">IOC</button>
+                    ${defenseBtn}
+                </div>
+            </td>
+        </tr>`;
+    }).join("");
+}
+
+function inspectThreat(threatId) {
+    const threat = allThreats.find(t => t.id === threatId);
+    const drawer = document.getElementById("iocInspectorDrawer");
+    if (!threat || !drawer) return;
+
+    selectedThreatId = threatId;
+    renderThreats();
+
+    const sev = String(threat.severity || "INFO").toUpperCase();
+    const sevClass = (sev === 'HIGH' || sev === 'CRITICAL') ? 'badge-danger' : (sev === 'MEDIUM' ? 'badge-warning' : 'badge-info');
+    const mitre = threat.mitre || {};
+
+    document.getElementById("iocInspectorTitle").textContent = threat.type || "ANOMALY";
+    const badge = document.getElementById("iocInspectorBadge");
+    badge.className = `status-badge ${sevClass}`;
+    badge.textContent = sev;
+
+    document.getElementById("iocInspectorId").textContent = threat.id || "N/A";
+    document.getElementById("iocInspectorTime").textContent = `Detectado: ${threat.timestamp || "N/A"}`;
+    document.getElementById("iocInspectorMitre").textContent = `${mitre.id || "T1000"} · ${mitre.tactic || "General"}`;
+    document.getElementById("iocInspectorMitreName").textContent = mitre.name || "Unclassified Technique";
+
+    const score = Math.max(0, Math.min(100, Number(threat.score) || 0));
+    document.getElementById("iocInspectorScore").textContent = `${score}/100`;
+    document.getElementById("iocInspectorScoreBar").style.width = `${score}%`;
+    document.getElementById("iocInspectorMitigation").textContent = threat.auto_mitigated
+        ? "Estado: Mitigado automáticamente por Active Defender"
+        : "Estado: Pendiente de intervención manual";
+
+    const iocPayload = {
+        id: threat.id,
+        timestamp: threat.timestamp,
+        type: threat.type,
+        severity: sev,
+        score,
+        mitre,
+        indicators: threat.details || {},
+        auto_mitigated: Boolean(threat.auto_mitigated)
+    };
+    document.getElementById("iocInspectorPayload").textContent = JSON.stringify(iocPayload, null, 2);
+
+    const copyBtn = document.getElementById("copyIocBtn");
+    if (copyBtn) copyBtn.textContent = "📋 Copiar IOC";
+
+    drawer.hidden = false;
+    announceLive(`Inspector forense abierto para ${threat.type} con severidad ${sev}.`);
+}
+
+function closeIOCInspector() {
+    const drawer = document.getElementById("iocInspectorDrawer");
+    if (drawer) drawer.hidden = true;
+    selectedThreatId = null;
+    renderThreats();
+}
+
+function copySelectedIOC() {
+    const payloadEl = document.getElementById("iocInspectorPayload");
+    const copyBtn = document.getElementById("copyIocBtn");
+    if (!payloadEl) return;
+
+    const text = payloadEl.textContent || "";
+    navigator.clipboard.writeText(text).then(() => {
+        if (copyBtn) {
+            copyBtn.textContent = "✓ IOC Copiado";
+            setTimeout(() => { copyBtn.textContent = "📋 Copiar IOC"; }, 2200);
+        }
+        showWorkstationToast("Payload IOC copiado al portapapeles");
+        announceLive("Payload IOC copiado al portapapeles.");
+    }).catch(() => {
+        showWorkstationToast("No se pudo acceder al portapapeles", true);
+    });
+}
+
+function exportFilteredThreats() {
+    const filtered = getFilteredThreats();
+    const report = {
+        engine: "OwlEyeEngine v4.0 Enterprise",
+        exported_at: new Date().toISOString(),
+        severity_filter: currentThreatSeverity,
+        total_threats: filtered.length,
+        threats: filtered
+    };
+    const blob = new Blob([JSON.stringify(report, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `owleye-threats-${currentThreatSeverity.toLowerCase()}.json`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    showWorkstationToast(`Reporte JSON exportado (${filtered.length} amenazas)`);
+    announceLive(`Reporte de amenazas exportado con ${filtered.length} registros.`);
 }
 
 // --- PROCESOS (HTOP STYLE - Pestaña 3) ---
@@ -380,21 +540,24 @@ function renderProcesses(procs) {
     }
 
     tbody.innerHTML = procs.map(p => {
+        const cpuVal = Number(p.cpu) || 0;
+        const memVal = Number(p.memory) || 0;
+        const pidVal = Number(p.pid) || 0;
         const cpuBar = `<div style="display:flex;align-items:center;gap:6px;">
-            <span>${p.cpu}%</span>
+            <span>${escapeHtml(String(cpuVal))}%</span>
             <div style="width:45px;height:4px;background:rgba(255,255,255,0.06);border-radius:2px;overflow:hidden;">
-                <div style="height:100%;width:${Math.min(p.cpu, 100)}%;background:${p.cpu > 50 ? 'var(--phosphor-rose)' : p.cpu > 20 ? 'var(--phosphor-amber)' : 'var(--phosphor-green)'};"></div>
+                <div style="height:100%;width:${Math.min(Math.max(cpuVal, 0), 100)}%;background:${cpuVal > 50 ? 'var(--phosphor-rose)' : cpuVal > 20 ? 'var(--phosphor-amber)' : 'var(--phosphor-green)'};"></div>
             </div>
         </div>`;
 
         return `<tr>
-            <td><strong>${p.pid}</strong></td>
-            <td><strong style="color:var(--phosphor-cyan);">${p.name}</strong></td>
-            <td>${p.user}</td>
-            <td style="max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${p.path}">${p.path}</td>
+            <td><strong>${pidVal}</strong></td>
+            <td><strong style="color:var(--phosphor-cyan);">${escapeHtml(p.name || 'Unknown')}</strong></td>
+            <td>${escapeHtml(p.user || 'N/A')}</td>
+            <td style="max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${escapeHtml(p.path || '')}">${escapeHtml(p.path || 'Unknown')}</td>
             <td>${cpuBar}</td>
-            <td>${p.memory}%</td>
-            <td><button class="btn btn-sm btn-retro-danger" onclick="killPID(${p.pid})">Finalizar PID</button></td>
+            <td>${escapeHtml(String(memVal))}%</td>
+            <td><button type="button" class="btn btn-sm btn-retro-danger" onclick="killPID(${pidVal})">Finalizar PID</button></td>
         </tr>`;
     }).join("");
 }
@@ -421,12 +584,12 @@ async function fetchConnections() {
         tbody.innerHTML = data.connections.map(c => {
             const statusClass = c.status === 'ESTABLISHED' ? 'badge-success' : (c.status === 'SYN_RECV' ? 'badge-danger' : 'badge-info');
             return `<tr>
-                <td><span class="status-badge badge-info">${c.type}</span></td>
-                <td>${c.local}</td>
-                <td><strong style="color:var(--text-primary);">${c.remote}</strong></td>
-                <td><span class="status-badge ${statusClass}">${c.status}</span></td>
-                <td>${c.pid || '-'}</td>
-                <td><button class="btn btn-sm btn-retro-danger" onclick="blockIP('${c.remote_ip}')">Bloquear IP</button></td>
+                <td><span class="status-badge badge-info">${escapeHtml(c.type || '')}</span></td>
+                <td>${escapeHtml(c.local || '')}</td>
+                <td><strong style="color:var(--text-primary);">${escapeHtml(c.remote || '')}</strong></td>
+                <td><span class="status-badge ${statusClass}">${escapeHtml(c.status || '')}</span></td>
+                <td>${escapeHtml(String(c.pid || '-'))}</td>
+                <td><button type="button" class="btn btn-sm btn-retro-danger" onclick="blockIP('${escapeHtml(c.remote_ip || '')}')">Bloquear IP</button></td>
             </tr>`;
         }).join("");
     } catch (err) {
@@ -502,10 +665,13 @@ async function unblockIP(ip) {
 function manualBlockIP() {
     const input = document.getElementById("manualBlockIP");
     const ip = input ? input.value.trim() : "";
-    if (ip) {
-        blockIP(ip);
-        if (input) input.value = "";
+    if (!ip) return;
+    if (!/^[0-9a-fA-F:.]{3,45}$/.test(ip)) {
+        showWorkstationToast("Formato de IP inválido (usa IPv4 o IPv6 válido)", true);
+        return;
     }
+    blockIP(ip);
+    if (input) input.value = "";
 }
 
 function renderBlockedIPs(list) {
@@ -518,8 +684,8 @@ function renderBlockedIPs(list) {
     }
     ul.innerHTML = list.map(ip => `
         <li>
-            <span>🔒 <strong>${ip}</strong></span>
-            <button class="btn btn-sm btn-retro-secondary" onclick="unblockIP('${ip}')">Desbloquear</button>
+            <span>🔒 <strong>${escapeHtml(ip)}</strong></span>
+            <button type="button" class="btn btn-sm btn-retro-secondary" onclick="unblockIP('${escapeHtml(ip)}')">Desbloquear</button>
         </li>
     `).join("");
 }
@@ -591,6 +757,8 @@ function tryLiveWebSocket() {
 // --- TOAST NOTIFICATION VINTAGE ---
 function showWorkstationToast(msg, isError = false) {
     const toast = document.createElement("div");
+    toast.setAttribute("role", isError ? "alert" : "status");
+    toast.setAttribute("aria-live", isError ? "assertive" : "polite");
     toast.innerText = msg;
     toast.style.cssText = `
         position: fixed; bottom: 25px; right: 25px;

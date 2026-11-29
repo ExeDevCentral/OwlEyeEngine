@@ -3,37 +3,73 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>OwlEyeEngine | Cybersecurity Monitoring Dashboard</title>
-    <meta name="description" content="Plataforma de ciberseguridad con monitoreo en tiempo real, detección heurística de amenazas y defensa activa. Proyecto demo para portafolio.">
+    <title>OwlEyeEngine | Kernel Telemetry, NIDS &amp; Active Defense Platform</title>
+    <meta name="description" content="Plataforma de ciberseguridad con telemetría a nivel kernel (eBPF), detección heurística MITRE ATT&CK y defensa activa en tiempo real.">
+    <meta name="theme-color" content="#06080d">
+    <link rel="canonical" href="https://owl-eye-engine.vercel.app/">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="OwlEyeEngine">
+    <meta property="og:locale" content="es_AR">
+    <meta property="og:url" content="https://owl-eye-engine.vercel.app/">
+    <meta property="og:title" content="OwlEyeEngine | Kernel Telemetry, NIDS &amp; Active Defense Platform">
+    <meta property="og:description" content="Monitoreo de procesos y red en tiempo real, telemetría eBPF, scoring heurístico MITRE ATT&CK y mitigación activa automatizada.">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="OwlEyeEngine | Kernel Telemetry &amp; Active Defense">
+    <meta name="twitter:description" content="Motor de telemetría de kernel (eBPF), detección heurística de amenazas y estación táctica SOC en tiempo real.">
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🦉</text></svg>">
     <link rel="stylesheet" href="/landing/style.css">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Outfit:wght@300;400;600;700;800;900&display=swap" rel="stylesheet">
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "SoftwareApplication",
+      "name": "OwlEyeEngine",
+      "applicationCategory": "SecurityApplication",
+      "operatingSystem": "Linux, Windows",
+      "softwareVersion": "4.0.0",
+      "url": "https://owl-eye-engine.vercel.app/",
+      "description": "Plataforma de telemetría a nivel kernel (eBPF), detección heurística NIDS/EDR alineada a MITRE ATT&CK y defensa activa en tiempo real.",
+      "author": {
+        "@type": "Person",
+        "name": "Exequiel Echevarría",
+        "url": "https://exepaginasweb.com"
+      },
+      "codeRepository": "https://github.com/ExeDevCentral/OwlEyeEngine",
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "USD"
+      }
+    }
+    </script>
 </head>
 <body>
-    <div class="mesh-bg"></div>
-    <div class="grid-overlay"></div>
+    <a href="#main-content" class="skip-link">Saltar al contenido principal</a>
+    <div class="mesh-bg" aria-hidden="true"></div>
+    <div class="grid-overlay" aria-hidden="true"></div>
 
     <header class="header">
         <div class="nav-container">
-            <a href="#" class="brand">
-                <span class="owl-logo">🦉</span>
+            <a href="#main-content" class="brand">
+                <span class="owl-logo" aria-hidden="true">🦉</span>
                 <div class="brand-info">
                     <span class="brand-name">OwlEyeEngine</span>
-                    <span class="brand-badge">v3.0</span>
+                    <span class="brand-badge">v4.0</span>
                 </div>
             </a>
-            <nav class="nav-links">
+            <nav class="nav-links" aria-label="Navegación principal">
                 <a href="#features">Features</a>
                 <a href="#architecture">Architecture</a>
                 <a href="#stack">Tech Stack</a>
                 <a href="#demo">Live Demo</a>
-                <a href="/dashboard" target="_blank" class="btn btn-primary btn-nav">Open Dashboard →</a>
+                <a href="/dashboard" class="btn btn-primary btn-nav">Open Dashboard →</a>
             </nav>
         </div>
     </header>
 
+    <main id="main-content" tabindex="-1">
     <section class="hero">
         <div class="hero-content">
             <div class="hero-tag">
@@ -47,9 +83,9 @@
                 dashboard web estilo cyberpunk.
             </p>
             <div class="hero-actions">
-                <a href="/dashboard" target="_blank" class="btn btn-primary btn-lg">🚀 Ver Dashboard en Vivo</a>
-                <a href="https://github.com/ExeDevCentral/OwlEyeEngine" target="_blank" class="btn btn-glass btn-lg">
-                    <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" style="vertical-align:middle;margin-right:6px;"><path fill-rule="evenodd" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"></path></svg>
+                <a href="/dashboard" class="btn btn-primary btn-lg">🚀 Ver Dashboard en Vivo</a>
+                <a href="https://github.com/ExeDevCentral/OwlEyeEngine" target="_blank" rel="noopener noreferrer" class="btn btn-glass btn-lg">
+                    <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true" style="vertical-align:middle;margin-right:6px;"><path fill-rule="evenodd" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"></path></svg>
                     GitHub
                 </a>
             </div>
@@ -233,14 +269,15 @@
             <p>Explora el dashboard interactivo con datos de demostración.</p>
         </div>
         <div style="text-align:center;">
-            <a href="/dashboard" target="_blank" class="btn btn-primary btn-lg">Abrir Dashboard Interactivo →</a>
+            <a href="/dashboard" class="btn btn-primary btn-lg">Abrir Dashboard Interactivo →</a>
         </div>
     </section>
+    </main>
 
     <footer class="footer">
-        <p>© 2026 OwlEyeEngine. Desarrollado para portafolio de Exepaginasweb.com</p>
+        <p>© 2025 OwlEyeEngine. Desarrollado por Exequiel Echevarría — Exepaginasweb.com</p>
         <p style="margin-top:8px;">
-            <a href="https://github.com/ExeDevCentral/OwlEyeEngine" target="_blank" style="color:var(--cyan);">GitHub</a>
+            <a href="https://github.com/ExeDevCentral/OwlEyeEngine" target="_blank" rel="noopener noreferrer" style="color:var(--cyan);">GitHub</a>
             <span style="margin:0 8px;opacity:0.4;">·</span>
             <a href="/dashboard" style="color:var(--cyan);">Dashboard</a>
         </p>

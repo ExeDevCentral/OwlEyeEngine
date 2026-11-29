@@ -14,16 +14,26 @@ import time
 import psutil
 import datetime
 import asyncio
-from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Query, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 import uvicorn
-from pydantic import BaseModel
 from typing import Optional, List, Dict, Any
 
 from kernel_telemetry import KernelTelemetryEngine
 from telemetry_engine import TelemetryEngine
+from security_config import (
+    ALLOWED_KERNEL_SUBSYSTEMS,
+    MAX_REQUEST_BODY_BYTES,
+    SECURITY_HEADERS,
+    BlockIPRequest,
+    KillProcessRequest,
+    ToggleDefenseRequest,
+    build_robots_txt,
+    build_sitemap_xml,
+    get_cors_origins,
+)
 
 DEMO_MODE = os.getenv("OWLEYE_DEMO_MODE", "false").lower() == "true"
 
@@ -36,11 +46,20 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=get_cors_origins(),
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Content-Type", "Authorization", "X-Requested-With"],
 )
+
+
+@app.exception_handler(Exception)
+async def safe_exception_handler(request: Request, exc: Exception):
+    """Prevent leaking internal tracebacks to external clients."""
+    return JSONResponse(
+        status_code=500,
+        content={"error": "Internal server error", "status_code": 500},
+    )
 
 # Global State Container
 CORE_STATE: Dict[str, Any] = {
@@ -97,16 +116,8 @@ if CORE_STATE["kernel_engine"] is None:
     CORE_STATE["kernel_engine"] = _k
     CORE_STATE["telemetry_engine"] = TelemetryEngine(kernel_engine=_k)
 
-class KillProcessRequest(BaseModel):
-    pid: int
-    reason: str = "Manual Admin Termination"
-
-class BlockIPRequest(BaseModel):
-    ip: str
-    reason: str = "Manual Admin Block"
-
-class ToggleDefenseRequest(BaseModel):
-    enabled: bool
+# Request models (KillProcessRequest, BlockIPRequest, ToggleDefenseRequest)
+# are imported from security_config with strict IP/PID/length validation.
 
 # --- DEMO DATA GENERATORS ---
 
@@ -284,16 +295,28 @@ def get_kernel_status():
     return k_engine.get_kernel_status()
 
 @app.get("/api/kernel/events")
-def get_kernel_events(limit: int = 50, subsystem: Optional[str] = None):
+def get_kernel_events(
+    limit: int = Query(default=50, ge=1, le=500),
+    subsystem: Optional[str] = Query(default=None, max_length=20),
+):
     """
     Returns recent kernel intercepted syscalls from ring buffer.
     """
+    normalized_subsystem = None
+    if subsystem is not None:
+        normalized_subsystem = subsystem.strip().upper()
+        if normalized_subsystem not in ALLOWED_KERNEL_SUBSYSTEMS:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Invalid subsystem. Allowed: {', '.join(sorted(ALLOWED_KERNEL_SUBSYSTEMS))}",
+            )
+
     k_engine: KernelTelemetryEngine = CORE_STATE.get("kernel_engine")
     if not k_engine:
         return {"events": []}
     return {
         "count": len(k_engine.ring_buffer),
-        "events": k_engine.get_recent_events(limit=limit, subsystem=subsystem)
+        "events": k_engine.get_recent_events(limit=limit, subsystem=normalized_subsystem)
     }
 
 # --- ENTERPRISE TELEMETRY ENDPOINTS ---
@@ -315,7 +338,7 @@ def get_telemetry_status():
     }
 
 @app.get("/api/telemetry/export")
-def export_telemetry_batch(limit: int = 100):
+def export_telemetry_batch(limit: int = Query(default=100, ge=1, le=500)):
     """
     Exports OCSF-compliant JSON telemetry batch for enterprise SIEM ingestion.
     """
@@ -425,7 +448,7 @@ def get_status():
     }
 
 @app.get("/api/processes")
-def get_processes(limit: int = 50):
+def get_processes(limit: int = Query(default=50, ge=1, le=200)):
     if DEMO_MODE:
         return _demo_processes()
 
@@ -473,7 +496,7 @@ def get_connections():
     return {"count": len(conns), "connections": conns}
 
 @app.get("/api/threats")
-def get_threats(limit: int = 50):
+def get_threats(limit: int = Query(default=50, ge=1, le=200)):
     if DEMO_MODE:
         return _demo_threats()
 
@@ -483,7 +506,7 @@ def get_threats(limit: int = 50):
     return {"threats": analyzer.get_recent_threats(limit)}
 
 @app.get("/api/logs")
-def get_logs(limit: int = 50):
+def get_logs(limit: int = Query(default=50, ge=1, le=500)):
     if DEMO_MODE:
         return _demo_logs()
 
@@ -592,11 +615,25 @@ async def websocket_telemetry(websocket: WebSocket):
 
 @app.middleware("http")
 async def add_security_headers(request: Request, call_next):
+    content_length = request.headers.get("content-length")
+    if content_length is not None:
+        try:
+            if int(content_length) > MAX_REQUEST_BODY_BYTES:
+                return JSONResponse(
+                    status_code=413,
+                    content={"error": "Payload too large", "max_bytes": MAX_REQUEST_BODY_BYTES},
+                    headers=SECURITY_HEADERS,
+                )
+        except ValueError:
+            return JSONResponse(
+                status_code=400,
+                content={"error": "Invalid Content-Length header"},
+                headers=SECURITY_HEADERS,
+            )
+
     response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    response.headers["X-Frame-Options"] = "DENY"
-    response.headers["X-XSS-Protection"] = "1; mode=block"
-    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    for header_name, header_value in SECURITY_HEADERS.items():
+        response.headers[header_name] = header_value
     return response
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -616,13 +653,37 @@ def _read_html(directory, filename="index.html"):
             return f.read()
     return "<h1>OwlEyeEngine Enterprise Online</h1>"
 
-@app.get("/health")
-def health_check():
+
+def _build_health_payload() -> Dict[str, Any]:
+    k_engine = CORE_STATE.get("kernel_engine")
+    probe = (
+        k_engine.capabilities.get("active_probe_type", "STANDBY")
+        if k_engine and hasattr(k_engine, "capabilities")
+        else "STANDBY"
+    )
     return {
         "status": "healthy",
         "version": "4.0.0-enterprise",
-        "kernel_probe": CORE_STATE.get("kernel_engine", {}).capabilities.get("active_probe_type", "STANDBY") if CORE_STATE.get("kernel_engine") else "STANDBY"
+        "uptime_seconds": int(time.time() - CORE_STATE["start_time"]),
+        "demo_mode": DEMO_MODE,
+        "kernel_probe": probe,
     }
+
+
+@app.get("/health")
+@app.get("/api/health")
+def health_check():
+    return _build_health_payload()
+
+
+@app.get("/robots.txt", response_class=PlainTextResponse)
+def robots_txt():
+    return build_robots_txt()
+
+
+@app.get("/sitemap.xml")
+def sitemap_xml():
+    return Response(content=build_sitemap_xml(), media_type="application/xml")
 
 @app.get("/dashboard", response_class=HTMLResponse)
 def serve_dashboard():

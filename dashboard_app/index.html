@@ -3,8 +3,18 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>OwlEyeEngine | Estación de Seguridad & Kernel Telemetry</title>
-    <meta name="description" content="Estación de telemetría de kernel, detección heurística y mitigación activa con estética vintage Linux ultra-suave.">
+    <title>OwlEyeEngine | Estación de Seguridad &amp; Kernel Telemetry</title>
+    <meta name="description" content="Estación táctica de telemetría de kernel (eBPF), detección heurística MITRE ATT&CK y mitigación activa con estética Linux workstation.">
+    <meta name="theme-color" content="#090c13">
+    <link rel="canonical" href="https://owl-eye-engine.vercel.app/dashboard">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="OwlEyeEngine">
+    <meta property="og:url" content="https://owl-eye-engine.vercel.app/dashboard">
+    <meta property="og:title" content="OwlEyeEngine | Live SOC &amp; Kernel Telemetry Dashboard">
+    <meta property="og:description" content="Consola interactiva de monitoreo eBPF, detección heurística de amenazas, matriz MITRE ATT&CK y defensa activa.">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="OwlEyeEngine | Live SOC &amp; Kernel Telemetry Dashboard">
+    <meta name="twitter:description" content="Estación táctica de telemetría de kernel (eBPF), inspección de IOCs y mitigación activa.">
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🦉</text></svg>">
     <link rel="stylesheet" href="/static/style.css">
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -12,6 +22,8 @@
     <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600;700&family=Outfit:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
 </head>
 <body class="vintage-workstation">
+    <a href="#main-content" class="skip-link">Saltar a la consola principal</a>
+    <div id="workstationLiveRegion" class="sr-only" aria-live="polite" aria-atomic="true"></div>
     <!-- Fondos de ambientación retro sutil -->
     <div class="crt-vignette" aria-hidden="true"></div>
     <div class="crt-scanlines" aria-hidden="true"></div>
@@ -64,7 +76,7 @@
                     <span class="switch-status-label" id="defenseStatusLabel">Modo Alerta</span>
                 </div>
                 <label class="toggle-slider-wrap">
-                    <input type="checkbox" id="autoDefenseToggle" onchange="toggleAutoDefense(this.checked)">
+                    <input type="checkbox" id="autoDefenseToggle" aria-label="Activar o desactivar defensa automática" onchange="toggleAutoDefense(this.checked)">
                     <span class="toggle-track">
                         <span class="toggle-thumb"></span>
                     </span>
@@ -75,24 +87,24 @@
     </header>
 
     <!-- LIVE TELEMETRY SLOT TICKER (Cinta de eventos en movimiento suave) -->
-    <div class="telemetry-slot-ticker" id="telemetryTicker">
+    <div class="telemetry-slot-ticker" id="telemetryTicker" role="status" aria-live="polite" aria-atomic="true">
         <div class="ticker-prefix">
-            <span class="ticker-dot">●</span>
+            <span class="ticker-dot" aria-hidden="true">●</span>
             <span>LIVE SYSCALL TICKER:</span>
         </div>
         <div class="ticker-content" id="tickerContent">
             <span class="ticker-item"><span class="ticker-sub">[PROCESS]</span> sys_enter_execve (nginx) · Latencia: 6.2μs · Estado: Seguro</span>
         </div>
         <div class="ticker-action">
-            <a href="/metrics" target="_blank" class="ticker-link" title="Ver métricas estándar de Prometheus">Prometheus /metrics ↗</a>
+            <a href="/metrics" target="_blank" rel="noopener noreferrer" class="ticker-link" title="Ver métricas estándar de Prometheus">Prometheus /metrics ↗</a>
         </div>
     </div>
 
     <!-- MAIN INTERACTIVE CONTAINER -->
-    <main class="station-container">
+    <main id="main-content" class="station-container" tabindex="-1">
 
         <!-- BANNER INTUITIVO PARA EL USUARIO -->
-        <section class="human-friendly-banner" id="humanBanner">
+        <section class="human-friendly-banner" id="humanBanner" aria-live="polite">
             <div class="banner-status-icon">
                 <span class="shield-icon">🛡️</span>
             </div>
@@ -211,29 +223,29 @@
         </section>
 
         <!-- RETRO WORKSTATION TABS -->
-        <nav class="workstation-nav-bar">
-            <button class="nav-tab-btn active" onclick="switchTab('overview')">
-                <span class="tab-icon">⚠️</span>
-                <span class="tab-text">Alertas & Amenazas</span>
+        <nav class="workstation-nav-bar" role="tablist" aria-label="Paneles de la estación de seguridad">
+            <button type="button" class="nav-tab-btn active" role="tab" id="tabbtn-overview" aria-selected="true" aria-controls="tab-overview" data-tab="overview" onclick="switchTab('overview')">
+                <span class="tab-icon" aria-hidden="true">⚠️</span>
+                <span class="tab-text">Alertas &amp; Amenazas</span>
             </button>
-            <button class="nav-tab-btn" onclick="switchTab('kernel')">
-                <span class="tab-icon">🔬</span>
-                <span class="tab-text">Núcleo & eBPF</span>
+            <button type="button" class="nav-tab-btn" role="tab" id="tabbtn-kernel" aria-selected="false" aria-controls="tab-kernel" data-tab="kernel" onclick="switchTab('kernel')">
+                <span class="tab-icon" aria-hidden="true">🔬</span>
+                <span class="tab-text">Núcleo &amp; eBPF</span>
             </button>
-            <button class="nav-tab-btn" onclick="switchTab('processes')">
-                <span class="tab-icon">📊</span>
+            <button type="button" class="nav-tab-btn" role="tab" id="tabbtn-processes" aria-selected="false" aria-controls="tab-processes" data-tab="processes" onclick="switchTab('processes')">
+                <span class="tab-icon" aria-hidden="true">📊</span>
                 <span class="tab-text">Procesos (htop)</span>
             </button>
-            <button class="nav-tab-btn" onclick="switchTab('network')">
-                <span class="tab-icon">🌐</span>
-                <span class="tab-text">Red & Sockets</span>
+            <button type="button" class="nav-tab-btn" role="tab" id="tabbtn-network" aria-selected="false" aria-controls="tab-network" data-tab="network" onclick="switchTab('network')">
+                <span class="tab-icon" aria-hidden="true">🌐</span>
+                <span class="tab-text">Red &amp; Sockets</span>
             </button>
-            <button class="nav-tab-btn" onclick="switchTab('defender')">
-                <span class="tab-icon">🛡️</span>
-                <span class="tab-text">Defensa & Firewall</span>
+            <button type="button" class="nav-tab-btn" role="tab" id="tabbtn-defender" aria-selected="false" aria-controls="tab-defender" data-tab="defender" onclick="switchTab('defender')">
+                <span class="tab-icon" aria-hidden="true">🛡️</span>
+                <span class="tab-text">Defensa &amp; Firewall</span>
             </button>
-            <button class="nav-tab-btn" onclick="switchTab('logs')">
-                <span class="tab-icon">📜</span>
+            <button type="button" class="nav-tab-btn" role="tab" id="tabbtn-logs" aria-selected="false" aria-controls="tab-logs" data-tab="logs" onclick="switchTab('logs')">
+                <span class="tab-icon" aria-hidden="true">📜</span>
                 <span class="tab-text">Registro Forense</span>
             </button>
         </nav>
@@ -241,21 +253,50 @@
         <!-- ========================================== -->
         <!-- TAB 1: OVERVIEW & THREATS                  -->
         <!-- ========================================== -->
-        <section id="tab-overview" class="station-tab-content active">
+        <section id="tab-overview" class="station-tab-content active" role="tabpanel" aria-labelledby="tabbtn-overview">
             <div class="workstation-window">
                 <div class="window-titlebar">
-                    <div class="window-controls">
+                    <div class="window-controls" aria-hidden="true">
                         <span class="win-btn win-close"></span>
                         <span class="win-btn win-min"></span>
                         <span class="win-btn win-max"></span>
                     </div>
                     <span class="window-title-text">[ /var/log/owleye/threat_stream.log - Registro de Anomalías ]</span>
-                    <button class="btn btn-sm btn-retro-secondary" onclick="fetchThreats()">↻ Refrescar</button>
+                    <div class="win-actions">
+                        <button type="button" class="btn btn-sm btn-retro-secondary" onclick="exportFilteredThreats()">📥 Exportar JSON</button>
+                        <button type="button" class="btn btn-sm btn-retro-secondary" onclick="fetchThreats()">↻ Refrescar</button>
+                    </div>
                 </div>
                 <div class="window-body">
                     <div class="window-helper-bar">
-                        <span>ℹ️ <strong>Historial de Amenazas:</strong> Registra intentos de escaneo de puertos y ejecución de payloads no autorizados en tiempo real.</span>
+                        <span>ℹ️ <strong>Historial de Amenazas:</strong> Registra intentos de escaneo de puertos y ejecución de payloads no autorizados en tiempo real. Selecciona una fila para abrir el inspector forense de IOCs.</span>
                     </div>
+
+                    <!-- SEVERITY TRIAGE FILTER PILLS -->
+                    <div class="severity-triage-bar" role="group" aria-label="Filtrar amenazas por severidad">
+                        <span class="filter-label">SEVERIDAD:</span>
+                        <button type="button" class="severity-pill active" data-severity="ALL" aria-pressed="true" onclick="filterThreatSeverity('ALL')">
+                            <span>TODAS</span>
+                            <span class="pill-count" id="sevCountALL">0</span>
+                        </button>
+                        <button type="button" class="severity-pill pill-critical" data-severity="CRITICAL" aria-pressed="false" onclick="filterThreatSeverity('CRITICAL')">
+                            <span>CRITICAL</span>
+                            <span class="pill-count" id="sevCountCRITICAL">0</span>
+                        </button>
+                        <button type="button" class="severity-pill pill-high" data-severity="HIGH" aria-pressed="false" onclick="filterThreatSeverity('HIGH')">
+                            <span>HIGH</span>
+                            <span class="pill-count" id="sevCountHIGH">0</span>
+                        </button>
+                        <button type="button" class="severity-pill pill-medium" data-severity="MEDIUM" aria-pressed="false" onclick="filterThreatSeverity('MEDIUM')">
+                            <span>MEDIUM</span>
+                            <span class="pill-count" id="sevCountMEDIUM">0</span>
+                        </button>
+                        <button type="button" class="severity-pill pill-low" data-severity="LOW" aria-pressed="false" onclick="filterThreatSeverity('LOW')">
+                            <span>LOW</span>
+                            <span class="pill-count" id="sevCountLOW">0</span>
+                        </button>
+                    </div>
+
                     <div class="table-scroll-wrapper">
                         <table class="retro-table">
                             <thead>
@@ -264,7 +305,7 @@
                                     <th>VECTOR DE AMENAZA</th>
                                     <th>SEVERIDAD</th>
                                     <th>PUNTUACIÓN</th>
-                                    <th>MITRE ATT&CK</th>
+                                    <th>MITRE ATT&amp;CK</th>
                                     <th>DETALLES TÉCNICOS</th>
                                     <th>ESTADO MITIGACIÓN</th>
                                     <th>ACCIÓN MANUAL</th>
@@ -275,6 +316,47 @@
                             </tbody>
                         </table>
                     </div>
+
+                    <!-- TACTICAL IOC & MITRE FORENSIC INSPECTOR DRAWER -->
+                    <aside id="iocInspectorDrawer" class="ioc-inspector-drawer" hidden aria-label="Inspector forense de IOC">
+                        <div class="ioc-inspector-header">
+                            <div class="ioc-inspector-title-group">
+                                <span class="ioc-tag-prefix">[IOC INSPECTOR]</span>
+                                <strong id="iocInspectorTitle">—</strong>
+                                <span id="iocInspectorBadge" class="status-badge badge-danger">—</span>
+                            </div>
+                            <div class="ioc-inspector-actions">
+                                <button type="button" id="copyIocBtn" class="btn btn-sm btn-retro-primary" onclick="copySelectedIOC()">📋 Copiar IOC</button>
+                                <button type="button" class="btn btn-sm btn-retro-secondary" aria-label="Cerrar inspector forense" onclick="closeIOCInspector()">✕ Cerrar</button>
+                            </div>
+                        </div>
+                        <div class="ioc-inspector-grid">
+                            <div class="ioc-meta-card">
+                                <span class="ioc-meta-label">IDENTIFICADOR &amp; TIMESTAMP</span>
+                                <code id="iocInspectorId" class="ioc-meta-value">—</code>
+                                <span id="iocInspectorTime" class="ioc-meta-sub">—</span>
+                            </div>
+                            <div class="ioc-meta-card">
+                                <span class="ioc-meta-label">MITRE ATT&amp;CK TACTIC</span>
+                                <code id="iocInspectorMitre" class="ioc-meta-value text-purple">—</code>
+                                <span id="iocInspectorMitreName" class="ioc-meta-sub">—</span>
+                            </div>
+                            <div class="ioc-meta-card">
+                                <span class="ioc-meta-label">HEURISTIC RISK SCORE</span>
+                                <div class="ioc-score-row">
+                                    <strong id="iocInspectorScore" class="ioc-score-num">0/100</strong>
+                                    <div class="analog-meter" style="flex:1;">
+                                        <div id="iocInspectorScoreBar" class="analog-fill" style="width:0%;background:var(--phosphor-rose);"></div>
+                                    </div>
+                                </div>
+                                <span id="iocInspectorMitigation" class="ioc-meta-sub">—</span>
+                            </div>
+                        </div>
+                        <div class="ioc-payload-block">
+                            <span class="ioc-meta-label">INDICADORES DE COMPROMISO (RAW TELEMETRY)</span>
+                            <pre id="iocInspectorPayload" class="ioc-payload-pre"></pre>
+                        </div>
+                    </aside>
                 </div>
             </div>
         </section>
@@ -282,7 +364,7 @@
         <!-- ========================================== -->
         <!-- TAB 2: KERNEL & EBPF TELEMETRY            -->
         <!-- ========================================== -->
-        <section id="tab-kernel" class="station-tab-content">
+        <section id="tab-kernel" class="station-tab-content" role="tabpanel" aria-labelledby="tabbtn-kernel">
             <!-- HUD DE KERNEL -->
             <div class="kernel-telemetry-hud">
                 <div class="hud-box">
@@ -398,7 +480,7 @@
                             <span class="win-btn win-max"></span>
                         </div>
                         <span class="window-title-text">[ /etc/prometheus/scrape.d - Integración con SOC / SIEM ]</span>
-                        <a href="/metrics" target="_blank" class="btn btn-sm btn-retro-primary">🔗 Abrir /metrics</a>
+                        <a href="/metrics" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-retro-primary">🔗 Abrir /metrics</a>
                     </div>
                     <div class="window-body">
                         <p class="soc-intro">
@@ -439,7 +521,7 @@
         <!-- ========================================== -->
         <!-- TAB 3: PROCESS MONITOR (HTOP)              -->
         <!-- ========================================== -->
-        <section id="tab-processes" class="station-tab-content">
+        <section id="tab-processes" class="station-tab-content" role="tabpanel" aria-labelledby="tabbtn-processes">
             <div class="workstation-window">
                 <div class="window-titlebar">
                     <div class="window-controls">
@@ -449,8 +531,8 @@
                     </div>
                     <span class="window-title-text">[ htop - Monitor de Procesos en Tiempo Real ]</span>
                     <div class="search-input-wrap">
-                        <span class="search-prompt">$ find /proc -name:</span>
-                        <input type="text" id="procSearch" class="retro-input" placeholder="Buscar PID o binario..." onkeyup="filterProcesses()">
+                        <label for="procSearch" class="search-prompt">$ find /proc -name:</label>
+                        <input type="text" id="procSearch" class="retro-input" aria-label="Buscar proceso por PID o nombre de binario" placeholder="Buscar PID o binario..." onkeyup="filterProcesses()">
                     </div>
                 </div>
                 <div class="window-body">
@@ -482,7 +564,7 @@
         <!-- ========================================== -->
         <!-- TAB 4: NETWORK SOCKETS                     -->
         <!-- ========================================== -->
-        <section id="tab-network" class="station-tab-content">
+        <section id="tab-network" class="station-tab-content" role="tabpanel" aria-labelledby="tabbtn-network">
             <div class="workstation-window">
                 <div class="window-titlebar">
                     <div class="window-controls">
@@ -521,7 +603,7 @@
         <!-- ========================================== -->
         <!-- TAB 5: ACTIVE DEFENDER & FIREWALL         -->
         <!-- ========================================== -->
-        <section id="tab-defender" class="station-tab-content">
+        <section id="tab-defender" class="station-tab-content" role="tabpanel" aria-labelledby="tabbtn-defender">
             <div class="grid-dual-columns">
                 <!-- IP BLOCKING -->
                 <div class="workstation-window">
@@ -537,8 +619,8 @@
                         <p class="soc-intro">Ingresa una dirección IP hostil para inyectar una regla de bloqueo inmediato en el cortafuegos del host (soporte nativo para <code>nftables</code>, <code>iptables</code> o <code>Windows Firewall</code>):</p>
                         
                         <div class="manual-block-form">
-                            <input type="text" id="manualBlockIP" class="retro-input" placeholder="Ej: 198.51.100.42">
-                            <button class="btn btn-retro-danger" onclick="manualBlockIP()">Bloquear en Cortafuegos</button>
+                            <input type="text" id="manualBlockIP" class="retro-input" aria-label="Dirección IPv4 o IPv6 a bloquear" placeholder="Ej: 198.51.100.42">
+                            <button type="button" class="btn btn-retro-danger" onclick="manualBlockIP()">Bloquear en Cortafuegos</button>
                         </div>
 
                         <div class="blocked-ips-container">
@@ -602,7 +684,7 @@
         <!-- ========================================== -->
         <!-- TAB 6: FORENSIC LOGS                       -->
         <!-- ========================================== -->
-        <section id="tab-logs" class="station-tab-content">
+        <section id="tab-logs" class="station-tab-content" role="tabpanel" aria-labelledby="tabbtn-logs">
             <div class="workstation-window">
                 <div class="window-titlebar">
                     <div class="window-controls">
@@ -633,18 +715,18 @@
             <span class="footer-sep">|</span>
             <span class="footer-arch">Linux eBPF & Kernel Telemetry Platform</span>
             <span class="footer-sep">|</span>
-            <a href="/" target="_blank" class="footer-link">Landing Page</a>
+            <a href="/" class="footer-link">Landing Page</a>
             <span class="footer-sep">|</span>
-            <a href="/metrics" target="_blank" class="footer-link">Métricas Prometheus</a>
+            <a href="/metrics" target="_blank" rel="noopener noreferrer" class="footer-link">Métricas Prometheus</a>
             <span class="footer-sep">|</span>
-            <a href="https://github.com/ExeDevCentral/OwlEyeEngine" target="_blank" class="footer-link">Repositorio GitHub</a>
+            <a href="https://github.com/ExeDevCentral/OwlEyeEngine" target="_blank" rel="noopener noreferrer" class="footer-link">Repositorio GitHub</a>
         </div>
     </footer>
 
     <!-- FIRMA OFICIAL EXEPAGINASWEB -->
     <div class="xepw-crafted" role="contentinfo">
         <div class="xepw-sig-glow" aria-hidden="true"></div>
-        <a class="xepw-sig-link" href="https://exepaginasweb.com" target="_blank" rel="noopener noreferrer" title="Diseño & Desarrollo por Exepaginasweb.com">
+        <a class="xepw-sig-link" href="https://exepaginasweb.com" target="_blank" rel="noopener noreferrer" title="Diseño &amp; Desarrollo por Exepaginasweb.com">
             <span class="xepw-sig-shimmer" aria-hidden="true"></span>
             <span class="xepw-sig-prefix">Crafted with precision by</span>
             <span class="xepw-sig-brand">Exepaginasweb.com</span>
@@ -654,24 +736,24 @@
 
     <!-- Mobile Only Ergonomic Bottom Dock (< 768px) -->
     <nav class="station-mobile-dock" aria-label="Navegación rápida móvil">
-        <button type="button" class="station-dock-btn active" onclick="switchTab('overview')">
-            <span class="d-icon">⚠️</span>
+        <button type="button" class="station-dock-btn active" data-tab="overview" onclick="switchTab('overview')">
+            <span class="d-icon" aria-hidden="true">⚠️</span>
             <span class="d-label">Alertas</span>
         </button>
-        <button type="button" class="station-dock-btn" onclick="switchTab('kernel')">
-            <span class="d-icon">🔬</span>
+        <button type="button" class="station-dock-btn" data-tab="kernel" onclick="switchTab('kernel')">
+            <span class="d-icon" aria-hidden="true">🔬</span>
             <span class="d-label">eBPF</span>
         </button>
-        <button type="button" class="station-dock-btn" onclick="switchTab('processes')">
-            <span class="d-icon">📊</span>
+        <button type="button" class="station-dock-btn" data-tab="processes" onclick="switchTab('processes')">
+            <span class="d-icon" aria-hidden="true">📊</span>
             <span class="d-label">Procesos</span>
         </button>
-        <button type="button" class="station-dock-btn" onclick="switchTab('network')">
-            <span class="d-icon">🌐</span>
+        <button type="button" class="station-dock-btn" data-tab="network" onclick="switchTab('network')">
+            <span class="d-icon" aria-hidden="true">🌐</span>
             <span class="d-label">Red</span>
         </button>
-        <button type="button" class="station-dock-btn station-dock-cta" onclick="switchTab('defender')">
-            <span class="d-icon">🛡️</span>
+        <button type="button" class="station-dock-btn station-dock-cta" data-tab="defender" onclick="switchTab('defender')">
+            <span class="d-icon" aria-hidden="true">🛡️</span>
             <span class="d-label">Defensa</span>
         </button>
     </nav>
