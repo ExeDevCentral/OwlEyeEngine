@@ -685,11 +685,11 @@ def robots_txt():
 def sitemap_xml():
     return Response(content=build_sitemap_xml(), media_type="application/xml")
 
-@app.get("/dashboard", response_class=HTMLResponse)
+@app.api_route("/dashboard", methods=["GET", "HEAD"], response_class=HTMLResponse)
 def serve_dashboard():
     return _read_html(dashboard_dir)
 
-@app.get("/", response_class=HTMLResponse)
+@app.api_route("/", methods=["GET", "HEAD"], response_class=HTMLResponse)
 def serve_root():
     if os.path.exists(landing_dir):
         return _read_html(landing_dir)
