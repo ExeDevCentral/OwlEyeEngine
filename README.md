@@ -102,6 +102,13 @@ OwlEyeEngine/
 ├── sentry.py                # Main daemon supervisor & event dispatcher
 ├── owleye_cli.py            # Administrative CLI for operations & SOC analysts
 ├── web_dashboard.py         # FastAPI async REST API & telemetry streamer
+├── nids/                    # Unified Client-Server NIDS (consolidated from owleye-nids & -OwlEye-NIDS-)
+│   ├── agent.py             # Low-level Scapy sensor (local JSONL + remote HTTP push)
+│   ├── analyzer.py          # Bounded sliding-window detector (Port Scan, SYN Flood, Burst)
+│   ├── database.py          # SQLite WAL + true alert cooldown + optional Supabase dual-write
+│   ├── integrators.py       # SSRF-hardened webhook dispatcher (n8n, Discord, Telegram)
+│   ├── pipeline.py          # NIDS orchestrator + TelemetryEngine correlation
+│   └── router.py            # Hardened FastAPI routes (/api/nids/*, /api/capture/agent)
 ├── packaging/
 │   ├── systemd/             # Hardened systemd service descriptor (`owleye.service`)
 │   └── install_enterprise.sh# Automated enterprise installation script

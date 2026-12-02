@@ -1,0 +1,5 @@
+# Optional dependencies for edge NIDS packet capture (`nids/agent.py`)
+# and cloud dual-write persistence (`nids/database.py`).
+# Kept separate from `requirements.txt` so Vercel serverless builds remain lean.
+scapy>=2.5.0,<3.0.0
+supabase>=2.3.0,<3.0.0

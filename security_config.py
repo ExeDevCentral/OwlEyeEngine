@@ -3,9 +3,13 @@ OwlEyeEngine - Security Headers, Input Validation & SEO Configuration.
 Kept framework-agnostic so both FastAPI runtime and stdlib unit tests can import it directly.
 """
 
+import hmac
 import ipaddress
 import os
-from typing import Dict, FrozenSet, List
+import re
+from datetime import datetime, timezone
+from typing import Dict, FrozenSet, List, Literal, Optional
+from urllib.parse import urlparse
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -94,6 +98,104 @@ class BlockIPRequest(BaseModel):
 
 class ToggleDefenseRequest(BaseModel):
     enabled: bool
+
+
+_TCP_FLAGS_RE = re.compile(r"^[A-Za-z0-9_+\-\s]{0,16}$")
+
+
+class NidsEventRequest(BaseModel):
+    """Strict boundary schema for distributed NIDS agent telemetry ingestion."""
+
+    src_ip: str = Field(..., min_length=3, max_length=45)
+    dst_ip: str = Field(..., min_length=3, max_length=45)
+    ip_proto: Optional[int] = Field(default=None, ge=0, le=255)
+    packet_len: int = Field(default=0, ge=0, le=65_535)
+    direction: Literal["to_server", "from_server", "unknown"] = "unknown"
+    layer4: Literal["TCP", "UDP", "ICMP", "OTHER"] = "OTHER"
+    src_port: Optional[int] = Field(default=None, ge=0, le=65_535)
+    dst_port: Optional[int] = Field(default=None, ge=0, le=65_535)
+    flags: Optional[str] = Field(default=None, max_length=16)
+    icmp_type: Optional[int] = Field(default=None, ge=0, le=255)
+    icmp_code: Optional[int] = Field(default=None, ge=0, le=255)
+    timestamp_utc: Optional[str] = Field(
+        default_factory=lambda: datetime.now(timezone.utc).isoformat(),
+        max_length=40,
+    )
+
+    @field_validator("src_ip", "dst_ip")
+    @classmethod
+    def _validate_ips(cls, value: str) -> str:
+        return validate_ip_address(value)
+
+    @field_validator("flags")
+    @classmethod
+    def _validate_flags(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        if not _TCP_FLAGS_RE.match(cleaned):
+            raise ValueError("Invalid TCP flags format")
+        return cleaned or None
+
+    @field_validator("timestamp_utc")
+    @classmethod
+    def _validate_timestamp(cls, value: Optional[str]) -> str:
+        if not value or not value.strip():
+            return datetime.now(timezone.utc).isoformat()
+        candidate = value.strip()
+        # Verify ISO-8601 parseability (accept trailing Z)
+        try:
+            datetime.fromisoformat(candidate.replace("Z", "+00:00"))
+        except ValueError as exc:
+            raise ValueError(f"Invalid ISO-8601 timestamp: {candidate!r}") from exc
+        return candidate
+
+
+def validate_webhook_url(url: str, *, allow_private: bool = False) -> str:
+    """Validate outbound webhook URLs against SSRF and unsafe schemes."""
+    if not isinstance(url, str) or not url.strip():
+        raise ValueError("Webhook URL must be a non-empty string")
+    candidate = url.strip()
+    if len(candidate) > 2048:
+        raise ValueError("Webhook URL exceeds maximum length")
+
+    parsed = urlparse(candidate)
+    allowed_schemes = {"https", "http"} if allow_private else {"https"}
+    if parsed.scheme.lower() not in allowed_schemes:
+        raise ValueError(f"Disallowed webhook URL scheme: {parsed.scheme!r}")
+    if not parsed.hostname:
+        raise ValueError("Webhook URL must include a hostname")
+    if parsed.username or parsed.password:
+        raise ValueError("Webhook URL must not embed credentials")
+
+    host = parsed.hostname.lower()
+    if not allow_private:
+        if host in {"localhost", "localhost.localdomain"} or host.endswith(".local"):
+            raise ValueError(f"Disallowed local webhook host: {host!r}")
+        try:
+            ip = ipaddress.ip_address(host)
+        except ValueError:
+            ip = None
+        if ip is not None and (
+            ip.is_private
+            or ip.is_loopback
+            or ip.is_link_local
+            or ip.is_multicast
+            or ip.is_reserved
+            or ip.is_unspecified
+        ):
+            raise ValueError(f"Disallowed non-public webhook IP: {host!r}")
+
+    return candidate
+
+
+def verify_nids_api_key(provided: Optional[str], expected: Optional[str]) -> bool:
+    """Constant-time API key check. Returns True when no key is configured."""
+    if not expected:
+        return True
+    if not provided:
+        return False
+    return hmac.compare_digest(provided.strip(), expected.strip())
 
 
 def build_robots_txt(base_url: str = CANONICAL_BASE_URL) -> str:

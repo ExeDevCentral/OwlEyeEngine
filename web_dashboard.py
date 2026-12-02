@@ -23,6 +23,8 @@ from typing import Optional, List, Dict, Any
 
 from kernel_telemetry import KernelTelemetryEngine
 from telemetry_engine import TelemetryEngine
+from nids.pipeline import NidsPipeline
+from nids.router import create_nids_router
 from security_config import (
     ALLOWED_KERNEL_SUBSYSTEMS,
     MAX_REQUEST_BODY_BYTES,
@@ -49,7 +51,7 @@ app.add_middleware(
     allow_origins=get_cors_origins(),
     allow_credentials=False,
     allow_methods=["GET", "POST", "OPTIONS"],
-    allow_headers=["Content-Type", "Authorization", "X-Requested-With"],
+    allow_headers=["Content-Type", "Authorization", "X-Requested-With", "X-OwlEye-Key"],
 )
 
 
@@ -71,8 +73,21 @@ CORE_STATE: Dict[str, Any] = {
     "defender": None,
     "kernel_engine": None,
     "telemetry_engine": None,
+    "nids_pipeline": None,
     "start_time": time.time()
 }
+
+
+def get_nids_pipeline() -> NidsPipeline:
+    """Lazily initialize the unified NIDS pipeline wired to TelemetryEngine."""
+    pipeline = CORE_STATE.get("nids_pipeline")
+    if pipeline is None:
+        pipeline = NidsPipeline(telemetry_engine=CORE_STATE.get("telemetry_engine"))
+        CORE_STATE["nids_pipeline"] = pipeline
+    return pipeline
+
+
+app.include_router(create_nids_router(get_nids_pipeline))
 
 ws_live_clients: List[WebSocket] = []
 ws_telemetry_clients: List[WebSocket] = []
